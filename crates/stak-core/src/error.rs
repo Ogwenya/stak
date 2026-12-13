@@ -4,8 +4,8 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("{} is not inside a git repository", .0.display())]
-    NotARepo(PathBuf),
+    #[error("git is not installed, or not on PATH")]
+    GitNotFound,
 
     #[error("`git {args}` failed{}: {stderr}", exit_suffix(.code))]
     Git {
@@ -17,11 +17,29 @@ pub enum Error {
     #[error("git {found} is too old; stak needs git {required} or newer")]
     GitTooOld { found: String, required: String },
 
-    #[error("the working tree has uncommitted changes; commit or stash them, then try again")]
-    DirtyWorktree,
+    #[error("{} is not inside a git repository", .0.display())]
+    NotARepo(PathBuf),
 
-    #[error("saved stack data is unreadable: {0}")]
-    Store(String),
+    #[error("{} has no working tree (a bare repository, or inside .git)", .0.display())]
+    NoWorkTree(PathBuf),
+
+    #[error(
+        "{} with uncommitted changes ({}); commit or stash them (`git stash`), then try again",
+        plural(.files.len(), "file", "files"),
+        preview(.files)
+    )]
+    DirtyWorktree { files: Vec<String> },
+
+    #[error(
+        "a {operation} is in progress; finish it or run `git {operation} --abort`, then try again"
+    )]
+    OperationInProgress { operation: String },
+
+    #[error("{0}")]
+    InvalidStack(String),
+
+    #[error("saved stack data at {} is unreadable: {reason}", .path.display())]
+    Store { path: PathBuf, reason: String },
 
     #[error("GitHub: {0}")]
     GitHub(String),
@@ -35,6 +53,24 @@ pub enum Error {
 
 fn exit_suffix(code: &Option<i32>) -> String {
     code.map(|c| format!(" (exit {c})")).unwrap_or_default()
+}
+
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+fn preview(files: &[String]) -> String {
+    const SHOWN: usize = 3;
+    let mut text = files
+        .iter()
+        .take(SHOWN)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
+    if files.len() > SHOWN {
+        text.push_str(&format!(" and {} more", files.len() - SHOWN));
+    }
+    text
 }
 
 #[cfg(test)]
@@ -62,5 +98,27 @@ mod tests {
             stderr: "killed".into(),
         };
         assert_eq!(err.to_string(), "`git status` failed: killed");
+    }
+
+    #[test]
+    fn dirty_worktree_lists_a_few_files_and_the_fix() {
+        let err = Error::DirtyWorktree {
+            files: ["a.rs", "b.rs", "c.rs", "d.rs", "e.rs"]
+                .map(String::from)
+                .to_vec(),
+        };
+        assert_eq!(
+            err.to_string(),
+            "5 files with uncommitted changes (a.rs, b.rs, c.rs and 2 more); \
+             commit or stash them (`git stash`), then try again"
+        );
+
+        let one = Error::DirtyWorktree {
+            files: vec!["a.rs".into()],
+        };
+        assert!(
+            one.to_string()
+                .starts_with("1 file with uncommitted changes (a.rs);")
+        );
     }
 }

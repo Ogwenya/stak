@@ -87,12 +87,39 @@ impl TestRepo {
     /// A `git` command with the test environment, run in `dir`.
     pub fn command(&self, dir: impl AsRef<Path>) -> Command {
         let mut cmd = Command::new("git");
-        cmd.current_dir(dir)
-            .env("GIT_CONFIG_GLOBAL", &self.global_config)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .env("LC_ALL", "C");
+        cmd.current_dir(dir).envs(self.env());
         cmd
+    }
+
+    /// The environment every test git command runs with: the machine's global
+    /// and system config shut out, no prompts, no repo discovery above the temp
+    /// folder. Give it to code under test that runs git itself.
+    pub fn env(&self) -> Vec<(&'static str, OsString)> {
+        vec![
+            (
+                "GIT_CONFIG_GLOBAL",
+                self.global_config.clone().into_os_string(),
+            ),
+            ("GIT_CONFIG_NOSYSTEM", "1".into()),
+            ("GIT_TERMINAL_PROMPT", "0".into()),
+            ("GIT_CEILING_DIRECTORIES", self.ceiling().into_os_string()),
+            ("LC_ALL", "C".into()),
+        ]
+    }
+
+    // macOS temp folders sit behind a symlink, and git compares ceilings by
+    // real path. Windows' canonical form (\\?\C:\...) is one git doesn't read.
+    fn ceiling(&self) -> PathBuf {
+        if cfg!(windows) {
+            return self.dir.path().to_path_buf();
+        }
+        fs::canonicalize(self.dir.path()).unwrap_or_else(|_| self.dir.path().to_path_buf())
+    }
+
+    /// The temp folder that holds the repo. Put other test folders here (a
+    /// non-repo folder, a bare repo, a worktree) so they are cleaned up too.
+    pub fn scratch(&self) -> &Path {
+        self.dir.path()
     }
 
     /// Writes a file, creating parent folders. Does not stage or commit.
