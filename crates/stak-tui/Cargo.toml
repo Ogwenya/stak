@@ -3,6 +3,7 @@ name = "stak-tui"
 description = "Terminal UI for managing stacked pull requests"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 
 [[bin]]
 name = "stak"
