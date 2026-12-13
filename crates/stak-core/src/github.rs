@@ -36,6 +36,8 @@ pub struct NewPull {
 pub struct PullUpdate {
     pub base: Option<String>,
     pub body: Option<String>,
+    /// Close the PR without merging.
+    pub close: bool,
 }
 
 /// A code host stak opens and updates pull requests on. [`GitHub`] is the real
