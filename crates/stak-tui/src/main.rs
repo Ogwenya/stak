@@ -2,8 +2,15 @@
 
 use clap::Parser;
 use color_eyre::Result;
+use stak_core::git::Git;
 
-use crate::cli::Cli;
+use crate::{
+    app::{App, Ctx},
+    cli::Cli,
+    config::{KeyBindings, Settings, get_config_dir, get_data_dir},
+    theme::{ColorMode, Theme},
+    tui::Tui,
+};
 
 mod action;
 mod app;
@@ -12,8 +19,13 @@ mod components;
 mod config;
 mod errors;
 mod logging;
+mod model;
 mod theme;
 mod tui;
+mod worker;
+
+#[cfg(test)]
+mod tests;
 
 fn main() -> Result<()> {
     errors::init()?;
@@ -21,9 +33,30 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     tracing::info!(path = ?cli.path, "parsed arguments");
 
-    println!(
-        "stak {}: the terminal UI is not built yet.",
-        env!("CARGO_PKG_VERSION")
-    );
-    Ok(())
+    let cwd = std::env::current_dir()?;
+    let path = match cli.path {
+        Some(p) if p.is_absolute() => p,
+        Some(p) => cwd.join(p),
+        None => cwd.clone(),
+    };
+    let data_dir = get_data_dir();
+    let ctx = Ctx {
+        git: Git::new(&path),
+        theme: Theme::new(ColorMode::detect()),
+        keys: KeyBindings::load(&get_config_dir())?,
+        settings: Settings::load(&data_dir),
+        data_dir,
+        cwd: path.clone(),
+        home: directories::BaseDirs::new().map(|d| d.home_dir().to_path_buf()),
+        now: stak_core::recent::now(),
+        offline: false,
+    };
+    let mut app = App::new(ctx);
+    app.start(&path);
+
+    let mut tui = Tui::new()?;
+    tui.enter()?;
+    let result = app.run(&mut tui);
+    tui.exit()?;
+    result
 }

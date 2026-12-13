@@ -7,7 +7,7 @@
 use std::io::stdout;
 
 use color_eyre::Result;
-use crossterm::{
+use ratatui::crossterm::{
     cursor,
     event::{DisableBracketedPaste, DisableMouseCapture},
     terminal::{self, LeaveAlternateScreen},
@@ -45,7 +45,7 @@ pub fn init() -> Result<()> {
 /// Leaves raw mode and the alternate screen if the UI had entered them.
 pub fn restore_terminal() -> std::io::Result<()> {
     if terminal::is_raw_mode_enabled()? {
-        crossterm::execute!(
+        ratatui::crossterm::execute!(
             stdout(),
             DisableBracketedPaste,
             DisableMouseCapture,
