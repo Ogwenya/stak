@@ -38,6 +38,19 @@ pub enum Error {
     #[error("{0}")]
     InvalidStack(String),
 
+    #[error("a sync is already in progress here; continue it or abort it first")]
+    SyncInProgress,
+
+    #[error(
+        "resolve every conflict first; conflict markers are still in {} ({})",
+        plural(.files.len(), "file", "files"),
+        preview(.files)
+    )]
+    ConflictsLeft { files: Vec<String> },
+
+    #[error("{0}")]
+    Sync(String),
+
     #[error("saved stack data at {} is unreadable: {reason}", .path.display())]
     Store { path: PathBuf, reason: String },
 

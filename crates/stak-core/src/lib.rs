@@ -1,3 +1,4 @@
+mod atomic;
 pub mod detect;
 pub mod error;
 pub mod event;
