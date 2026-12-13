@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod client;
 pub mod finish;
+pub mod import;
 pub mod map;
 pub mod pr;
 pub mod push;
@@ -51,4 +52,6 @@ pub trait Forge {
     fn create_pull(&self, repo: &RepoSlug, pull: &NewPull) -> Result<PullRequest>;
     fn update_pull(&self, repo: &RepoSlug, number: u64, update: &PullUpdate)
     -> Result<PullRequest>;
+    /// Repositories the signed-in user can access, most recently pushed first.
+    fn user_repos(&self) -> Result<Vec<RepoSlug>>;
 }

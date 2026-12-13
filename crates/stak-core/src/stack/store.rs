@@ -82,6 +82,13 @@ impl StackStore {
 
 /// The rules across stacks: each one valid, names unique, and a branch in at
 /// most one stack.
+impl StackStore {
+    /// Checks `stacks` would save, without saving.
+    pub fn check(&self, stacks: &[Stack]) -> Result<()> {
+        check_all(stacks)
+    }
+}
+
 fn check_all(stacks: &[Stack]) -> Result<()> {
     let mut owner: HashMap<&str, &str> = HashMap::new();
     for (i, stack) in stacks.iter().enumerate() {
