@@ -89,6 +89,12 @@ pub enum Error {
     #[error("GitHub: {0}")]
     GitHub(String),
 
+    #[error("{0}")]
+    Update(String),
+
+    #[error("{0}")]
+    Uninstall(String),
+
     #[error(transparent)]
     Io(#[from] std::io::Error),
 

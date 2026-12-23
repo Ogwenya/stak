@@ -57,12 +57,31 @@ In PowerShell on Windows:
 irm https://raw.githubusercontent.com/Ogwenya/stak/main/install.ps1 | iex
 ```
 
-Both download the latest release and verify its checksum. To upgrade, run the
-same command again.
+Both download the latest release and verify its checksum.
 
 stak goes into `/usr/local/bin` on macOS and Linux, using `sudo` if that folder
 needs it. On Windows it goes into `%LOCALAPPDATA%\Programs\stak`, which is added
 to your `PATH`.
+
+### Update
+
+```sh
+stak update
+```
+
+Or press `u` in stak: once to check for a new version, and again to install it.
+Both replace the copy of stak you're running with the latest release.
+
+### Uninstall
+
+```sh
+stak uninstall
+```
+
+This removes the program and leaves your settings. To delete stak's key
+bindings, settings, list of recent repositories and log as well, use
+`stak uninstall --purge`. Your repositories and the stacks saved in them are
+never touched.
 
 ### Choose a version or folder
 
@@ -123,7 +142,8 @@ Press `?` on any screen to see every key for that screen. The main ones are:
 | `x` | remove a branch | |
 | `a` | add a branch | |
 | `n` | new stack | |
-| `u` | undo the last edit | |
+| `z` | undo the last edit | |
+| `u` | update stak | |
 | `l` | land the bottom PR | |
 | `o` | check out the branch | |
 | `t` | open a shell in the repository | open a shell in the repository |

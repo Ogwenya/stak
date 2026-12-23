@@ -44,6 +44,7 @@ pub enum Action {
     ToggleDelete,
     ToggleRevert,
     ToggleClosePr,
+    Update,
     /// Removes a binding that a default config sets.
     Unbound,
 }
@@ -90,6 +91,7 @@ impl Action {
             Self::ToggleDelete => "also delete the local branch",
             Self::ToggleRevert => "revert its changes in the branch above",
             Self::ToggleClosePr => "close its PR on GitHub",
+            Self::Update => "update stak",
             Self::Unbound => "nothing",
         }
     }

@@ -199,7 +199,7 @@ impl Forge for GitHub {
     }
 }
 
-fn read<T: DeserializeOwned>(mut response: Response<ureq::Body>) -> Result<T> {
+pub(crate) fn read<T: DeserializeOwned>(mut response: Response<ureq::Body>) -> Result<T> {
     let status = response.status().as_u16();
     let header = |name: &str| {
         response
