@@ -194,3 +194,22 @@ fn same_path(a: &Path, b: &Path) -> bool {
         _ => a == b,
     }
 }
+
+/// The repository's main branch: what `<remote>/HEAD` points at, or else the
+/// first of main, master, trunk and develop that exists locally.
+pub fn default_branch(git: &Git, remote: &str) -> Result<Option<String>> {
+    let head = format!("refs/remotes/{remote}/HEAD");
+    let output = git.output(["symbolic-ref", "--quiet", "--short", head.as_str()])?;
+    if output.status.success() {
+        let target = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        if let Some(name) = target.strip_prefix(&format!("{remote}/")) {
+            return Ok(Some(name.to_owned()));
+        }
+    }
+    for name in super::branch::BASE_NAMES {
+        if super::branch::exists(git, name)? {
+            return Ok(Some((*name).to_owned()));
+        }
+    }
+    Ok(None)
+}

@@ -81,6 +81,10 @@ impl MemoryForge {
 }
 
 impl Forge for MemoryForge {
+    fn user_repos(&self) -> Result<Vec<RepoSlug>> {
+        Ok(vec![RepoSlug::new("acme", "app")])
+    }
+
     fn repository(&self, repo: &RepoSlug) -> Result<RepoInfo> {
         Ok(RepoInfo {
             slug: repo.clone(),

@@ -85,7 +85,29 @@ impl GitHub {
     }
 }
 
+/// Pages of repositories to list for "clone from GitHub": up to 300.
+const REPO_PAGES: u32 = 3;
+
 impl Forge for GitHub {
+    fn user_repos(&self) -> Result<Vec<RepoSlug>> {
+        #[derive(Deserialize)]
+        struct Wire {
+            full_name: String,
+        }
+        let mut repos = Vec::new();
+        for page in 1..=REPO_PAGES {
+            let batch: Vec<Wire> = self.get(&format!(
+                "/user/repos?sort=pushed&per_page={PAGE_SIZE}&page={page}"
+            ))?;
+            let last = batch.len() < PAGE_SIZE;
+            repos.extend(batch.iter().filter_map(|r| RepoSlug::parse(&r.full_name)));
+            if last {
+                break;
+            }
+        }
+        Ok(repos)
+    }
+
     fn repository(&self, repo: &RepoSlug) -> Result<RepoInfo> {
         let wire: WireRepo = self.get(&format!("/repos/{repo}"))?;
         Ok(wire.into_info())

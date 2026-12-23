@@ -184,9 +184,17 @@ where
     args.into_iter().map(|a| a.as_ref().to_owned()).collect()
 }
 
+/// The command line for logs and errors. Config that carries credentials
+/// (`http.<url>.extraheader=...`) is hidden.
 fn join(args: &[OsString]) -> String {
     args.iter()
-        .map(|a| a.to_string_lossy())
+        .map(|a| {
+            let a = a.to_string_lossy();
+            match a.to_ascii_lowercase().find("extraheader=") {
+                Some(i) => format!("{}<hidden>", &a[..i + "extraheader=".len()]).into(),
+                None => a,
+            }
+        })
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -194,6 +202,22 @@ fn join(args: &[OsString]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn credentials_never_show_in_logs_or_errors() {
+        let args: Vec<OsString> = [
+            "-c",
+            "http.https://github.com/.extraheader=AUTHORIZATION: basic c2VjcmV0",
+            "clone",
+        ]
+        .into_iter()
+        .map(Into::into)
+        .collect();
+        assert_eq!(
+            join(&args),
+            "-c http.https://github.com/.extraheader=<hidden> clone"
+        );
+    }
 
     fn v(major: u32, minor: u32, patch: u32) -> GitVersion {
         GitVersion {
