@@ -16,11 +16,38 @@ impl MergeStep {
             into: into.into(),
         }
     }
+
+    /// The ref to merge: `from` itself when it is a full ref such as
+    /// `refs/remotes/origin/main`, otherwise the local branch.
+    pub fn from_ref(&self) -> String {
+        if self.from.starts_with("refs/") {
+            self.from.clone()
+        } else {
+            crate::git::branch::local_ref(&self.from)
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PlanKind {
     Sync,
+    EditBase,
+    Reorder,
+    Remove,
+    Insert,
+    Land,
+}
+
+/// Merges each branch's parent into it, from `from` (an index into
+/// `stack.branches`) to the top.
+pub fn merge_up(kind: PlanKind, stack: &Stack, from: usize) -> Plan {
+    Plan {
+        kind,
+        stack: stack.name.clone(),
+        steps: (from..stack.len())
+            .map(|i| MergeStep::new(stack.parent_of(i), stack.branches[i].name.clone()))
+            .collect(),
+    }
 }
 
 /// An ordered list of merges for the sync engine to run. Every change to a

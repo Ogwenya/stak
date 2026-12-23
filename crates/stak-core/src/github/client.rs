@@ -161,6 +161,8 @@ impl Forge for GitHub {
             base: Option<&'a str>,
             #[serde(skip_serializing_if = "Option::is_none")]
             body: Option<&'a str>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            state: Option<&'a str>,
         }
         let wire: WirePull = self.send(
             "PATCH",
@@ -168,6 +170,7 @@ impl Forge for GitHub {
             &Body {
                 base: update.base.as_deref(),
                 body: update.body.as_deref(),
+                state: update.close.then_some("closed"),
             },
         )?;
         Ok(wire.into_pull())

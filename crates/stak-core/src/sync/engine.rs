@@ -88,7 +88,7 @@ impl SyncEngine {
 
         let mut original_tips = BTreeMap::new();
         for step in &plan.steps {
-            branch::tip(&git, &local_ref(&step.from))?;
+            branch::tip(&git, &step.from_ref())?;
             if !original_tips.contains_key(&step.into) {
                 let tip = branch::tip(&git, &local_ref(&step.into))?;
                 original_tips.insert(step.into.clone(), tip);
@@ -150,7 +150,7 @@ impl SyncEngine {
                 step: step.clone(),
             });
             let into = local_ref(&step.into);
-            let from = local_ref(&step.from);
+            let from = step.from_ref();
 
             if branch::contains(&self.git, &into, &from)? {
                 self.finish_step(StepOutcome::NothingToDo)?;
@@ -343,7 +343,7 @@ impl SyncEngine {
         let into = local_ref(&step.into);
         let tip = branch::tip(&self.git, &into)?;
         let moved = self.state.step_start_tip.as_deref() != Some(tip.as_str());
-        if moved && branch::contains(&self.git, &into, &local_ref(&step.from))? {
+        if moved && branch::contains(&self.git, &into, &step.from_ref())? {
             return Ok(Some(tip));
         }
         Ok(None)
@@ -419,7 +419,10 @@ impl SyncEngine {
 /// The message the commit prompt offers: what git would write, with the files
 /// that conflicted listed.
 pub fn default_message(step: &MergeStep, conflicted: &[String]) -> String {
-    let mut message = format!("Merge branch '{}' into {}", step.from, step.into);
+    let mut message = match step.from.strip_prefix("refs/remotes/") {
+        Some(remote) => format!("Merge remote-tracking branch '{remote}' into {}", step.into),
+        None => format!("Merge branch '{}' into {}", step.from, step.into),
+    };
     if !conflicted.is_empty() {
         message.push_str("\n\nConflicts:");
         for path in conflicted {

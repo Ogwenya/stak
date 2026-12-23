@@ -64,8 +64,6 @@ fn conflicted_setup() -> (TestRepo, Stack) {
     (r, stack)
 }
 
-// 2.1
-
 #[test]
 fn new_commits_on_branch_3_plan_merges_up_from_there() {
     let (r, stack) = setup();
@@ -80,8 +78,6 @@ fn new_commits_on_branch_3_plan_merges_up_from_there() {
         ]
     );
 }
-
-// 2.2, 2.7
 
 #[test]
 fn a_clean_sync_merges_up_without_rewriting_and_returns_home() {
@@ -154,8 +150,6 @@ fn a_detached_start_is_returned_to() {
     assert_eq!(r.rev("HEAD"), at);
 }
 
-// 2.4, 2.5
-
 #[test]
 fn conflicts_block_continue_until_resolved_then_commit_the_proposal() {
     let (r, stack) = conflicted_setup();
@@ -227,8 +221,6 @@ fn a_merge_the_user_committed_themselves_is_noticed() {
     assert!(r.is_ancestor("s3", "s6"));
 }
 
-// 2.3
-
 #[test]
 fn quitting_mid_conflict_and_reopening_resumes_on_the_same_step() {
     let (r, stack) = conflicted_setup();
@@ -251,8 +243,6 @@ fn quitting_mid_conflict_and_reopening_resumes_on_the_same_step() {
     assert_eq!(r.git(["log", "-1", "--format=%B", "s4"]), message);
     assert!(SyncEngine::resume(&git(&r)).unwrap().is_none());
 }
-
-// 2.6
 
 #[test]
 fn abort_puts_every_branch_back_where_it_started() {
@@ -300,8 +290,6 @@ fn one_sync_at_a_time() {
         Err(Error::SyncInProgress)
     ));
 }
-
-// 2.8
 
 #[test]
 fn streams_progress_and_git_output() {

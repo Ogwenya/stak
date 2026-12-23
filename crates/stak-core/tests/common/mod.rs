@@ -1,3 +1,5 @@
+pub mod forge;
+
 use stak_core::git::Git;
 use stak_testkit::TestRepo;
 

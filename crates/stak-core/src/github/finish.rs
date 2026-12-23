@@ -178,7 +178,7 @@ fn sync_pulls(
             Some(pull) => {
                 let update = PullUpdate {
                     base: Some(base),
-                    body: None,
+                    ..PullUpdate::default()
                 };
                 forge
                     .update_pull(repo, pull.number, &update)
@@ -233,8 +233,8 @@ fn sync_pulls(
                 let body = map::upsert(&pull.body, &map::render(stack, &name));
                 let body_changed = body != pull.body;
                 let update = PullUpdate {
-                    base: None,
                     body: Some(body),
+                    ..PullUpdate::default()
                 };
                 match body_changed.then(|| forge.update_pull(repo, number, &update)) {
                     Some(Err(err)) if is_fatal(&err) => return Err(err),
