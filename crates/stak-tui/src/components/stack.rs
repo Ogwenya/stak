@@ -56,6 +56,7 @@ pub fn render(
     ui: &Ui,
     data: &RepoData,
     state: &StackUi,
+    new_prs: &[(String, u64)],
     toast: Option<&Toast>,
     busy: Option<&str>,
     hits: &mut Hits,
@@ -136,23 +137,26 @@ pub fn render(
         toast,
         busy,
     );
-    key_hints::render(
-        buf,
-        keys,
-        ui,
-        Mode::Stack,
-        &[
-            Bound(&[Action::Sync], "sync"),
-            Bound(&[Action::EditBase], "base"),
-            Bound(&[Action::Reorder], "reorder"),
-            Bound(&[Action::Remove], "remove"),
-            Bound(&[Action::Push], "push"),
-            Bound(&[Action::Fetch], "fetch"),
-            Bound(&[Action::Up, Action::Down], "move"),
-            Bound(&[Action::Select], "open PR"),
-            Bound(&[Action::NextPane], "pane"),
-            Bound(&[Action::Help], "help"),
-            Bound(&[Action::Quit], "quit"),
-        ],
-    );
+    let add = match new_prs {
+        [(_, number)] => format!("add #{number}"),
+        many => format!("add {} PRs", many.len()),
+    };
+    let mut hints = Vec::new();
+    if !new_prs.is_empty() {
+        hints.push(Bound(&[Action::Import], &add));
+    }
+    hints.extend([
+        Bound(&[Action::Sync], "sync"),
+        Bound(&[Action::EditBase], "base"),
+        Bound(&[Action::Reorder], "reorder"),
+        Bound(&[Action::Remove], "remove"),
+        Bound(&[Action::Push], "push"),
+        Bound(&[Action::Fetch], "fetch"),
+        Bound(&[Action::Up, Action::Down], "move"),
+        Bound(&[Action::Select], "open PR"),
+        Bound(&[Action::NextPane], "pane"),
+        Bound(&[Action::Help], "help"),
+        Bound(&[Action::Quit], "quit"),
+    ]);
+    key_hints::render(buf, keys, ui, Mode::Stack, &hints);
 }

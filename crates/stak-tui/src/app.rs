@@ -92,6 +92,21 @@ pub struct RepoUi {
     pub pulls: Option<Vec<PullRequest>>,
 }
 
+impl RepoUi {
+    /// Open PRs on GitHub that go on top of a stack but aren't in it yet.
+    pub fn new_prs(&self, stack_index: usize) -> Vec<(String, u64)> {
+        let (Some(pulls), Some(remote), Some(stack)) = (
+            &self.pulls,
+            &self.data.remote,
+            self.data.stacks.get(stack_index),
+        ) else {
+            return Vec::new();
+        };
+        let stacks: Vec<_> = self.data.stacks.iter().map(|s| s.stack.clone()).collect();
+        import::on_top(&remote.slug, pulls, &stack.stack, &stacks)
+    }
+}
+
 pub enum View {
     Home(NoStacksUi),
     Stack(StackUi),
@@ -500,6 +515,7 @@ impl App {
                 if let View::Home(home) = &mut r.view {
                     home.chains = Self::detect(&r.git, &r.data, r.pulls.as_deref());
                 }
+                self.offer_new_prs();
             }
             Msg::PrsFailed { root, error } => {
                 if self.is_current(&root) {
@@ -576,6 +592,23 @@ impl App {
                         self.overlay = None;
                         self.show_stack(Some(&stack.name));
                         self.toast = Some(Toast::ok(format!("Imported {}", stack.name)));
+                        self.load_prs();
+                    }
+                    Err(err) => self.toast = Some(Toast::error(err)),
+                }
+            }
+            Msg::Extended { root, result } => {
+                if !self.is_current(&root) {
+                    return;
+                }
+                match result {
+                    Ok(stack) => {
+                        self.reload();
+                        if let Some(top) = stack.top() {
+                            self.select_branch(&stack.name, &top.name);
+                            self.toast =
+                                Some(Toast::ok(format!("Added {} to {}", top.name, stack.name)));
+                        }
                         self.load_prs();
                     }
                     Err(err) => self.toast = Some(Toast::error(err)),
@@ -1324,6 +1357,15 @@ impl App {
                     Err(err) => self.toast = Some(Toast::error(err.to_string())),
                 }
             }
+            Action::Import => {
+                if r.new_prs(si).is_empty() {
+                    self.start_import();
+                } else if self.worker.is_busy() {
+                    self.toast = Some(Toast::info("Still working; try again in a moment"));
+                } else {
+                    self.add_new_prs(si);
+                }
+            }
             Action::Land => {
                 if stack.bottom_merged().is_none() {
                     self.toast = Some(Toast::info("The bottom PR isn't merged on GitHub yet"));
@@ -1737,6 +1779,43 @@ impl App {
         });
     }
 
+    /// Says so when GitHub has PRs on top of the stack being shown.
+    fn offer_new_prs(&mut self) {
+        let Some((si, _)) = self.selected_stack() else {
+            return;
+        };
+        let new = self.repo().map(|r| r.new_prs(si)).unwrap_or_default();
+        let Some(key) = self.ctx.keys.key_for(Mode::Stack, Action::Import) else {
+            return;
+        };
+        let text = match new.as_slice() {
+            [] => return,
+            [(branch, number)] => {
+                format!("PR #{number} ({branch}) is on top of this stack. Press {key} to add it")
+            }
+            many => format!(
+                "{} PRs on GitHub are on top of this stack. Press {key} to add them",
+                many.len()
+            ),
+        };
+        self.toast = Some(Toast::info(text));
+    }
+
+    fn add_new_prs(&mut self, stack_index: usize) {
+        let Some(r) = self.repo() else {
+            return;
+        };
+        let new = r.new_prs(stack_index);
+        let git = r.git.clone();
+        let root = r.data.root.clone();
+        let stack = r.data.stacks[stack_index].stack.clone();
+        self.worker
+            .spawn("adding from GitHub", move || Msg::Extended {
+                root,
+                result: import::add_on_top(&git, &stack, &new, REMOTE).map_err(|e| e.to_string()),
+            });
+    }
+
     fn start_import(&mut self) {
         let (remote, token) = match self.github_target() {
             Ok(target) => target,
@@ -1829,6 +1908,8 @@ impl App {
                 let r = self.repo()?;
                 let git = r.git.clone();
                 let stack = r.data.stacks.get(si)?.stack.clone();
+                // A branch that's only on GitHub counts as existing.
+                let _ = import::create_local(&git, &text, REMOTE);
                 let exists = stak_core::git::branch::exists(&git, &text).unwrap_or(false);
                 if exists {
                     match create::insert_existing(&git, &stack, &text, stack.len()) {
@@ -1918,7 +1999,8 @@ impl App {
                     no_stacks::render(buf, area, &ui, &r.data, home, toast, busy, hits)
                 }
                 View::Stack(state) => {
-                    stack_ui::render(buf, area, &ui, &r.data, state, toast, busy, hits)
+                    let new_prs = r.new_prs(state.stack);
+                    stack_ui::render(buf, area, &ui, &r.data, state, &new_prs, toast, busy, hits)
                 }
                 View::Sync(sync) => {
                     sync_ui::render(buf, area, &ui, &r.data.name, sync, toast, hits)

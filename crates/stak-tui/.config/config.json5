@@ -68,6 +68,7 @@
       "<z>": "Undo",
       "<l>": "Land",
       "<m>": "FixMissing",
+      "<i>": "Import",
       "<u>": "Update",
       "<?>": "Help",
       "<q>": "Quit",

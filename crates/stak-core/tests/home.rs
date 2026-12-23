@@ -195,6 +195,62 @@ fn import_rebuilds_stacks_in_a_repo_with_no_local_stack_data() {
     assert_eq!(saved, [stack]);
 }
 
+#[test]
+fn a_pr_opened_on_github_goes_on_top_of_its_stack() {
+    let mut r = TestRepo::new();
+    r.stack("main", &["a", "b"]);
+    r.add_origin();
+    r.git(["push", "--quiet", "origin", "a", "b"]);
+    let mut stack = Stack::new("Letters", "main").unwrap();
+    stack.push("a").unwrap();
+    stack.push("b").unwrap();
+    let g = git(&r);
+    StackStore::for_repo(&repo::open(&g).unwrap())
+        .save(&[stack.clone()])
+        .unwrap();
+
+    // Someone makes c and d on GitHub; here they were never fetched.
+    r.git([
+        "push",
+        "--quiet",
+        "origin",
+        "b:refs/heads/c",
+        "b:refs/heads/d",
+    ]);
+    r.git(["update-ref", "-d", "refs/remotes/origin/c"]);
+    r.git(["update-ref", "-d", "refs/remotes/origin/d"]);
+    let slug = RepoSlug::new("acme", "app");
+    let mut pulls = vec![
+        pull(1, "a", "main"),
+        pull(2, "b", "a"),
+        pull(3, "c", "b"),
+        pull(4, "d", "c"),
+    ];
+    let ours = [stack.clone()];
+    let new = import::on_top(&slug, &pulls, &stack, &ours);
+    assert_eq!(new, [("c".to_owned(), 3), ("d".to_owned(), 4)]);
+
+    let after = import::add_on_top(&g, &stack, &new, "origin").unwrap();
+    let saved = stacks(&r);
+    assert_eq!(saved, std::slice::from_ref(&after));
+    assert_eq!(after.get("d").unwrap().pr, Some(4));
+    assert_eq!(r.rev("c"), r.rev("origin/c"));
+    assert!(import::on_top(&slug, &pulls, &after, &saved).is_empty());
+    // The old stack isn't the saved one any more.
+    assert!(import::add_on_top(&g, &stack, &new, "origin").is_err());
+
+    ops::undo::undo(&g, "Letters").unwrap();
+    assert_eq!(stacks(&r), [stack.clone()]);
+    assert!(!branch::exists(&g, "c").unwrap());
+
+    // Two PRs on the top branch: no telling which one continues the stack.
+    pulls[3].base = "b".into();
+    assert!(import::on_top(&slug, &pulls, &stack, &ours).is_empty());
+    // One from a fork doesn't count.
+    pulls[3].head_owner = Some("someone".into());
+    assert_eq!(import::on_top(&slug, &pulls, &stack, &ours).len(), 1);
+}
+
 // 5.6
 
 #[test]

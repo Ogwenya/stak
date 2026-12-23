@@ -1209,3 +1209,69 @@ fn an_update_check_with_nothing_new_can_be_repeated() {
         assert_eq!(app.update, Update::Unchecked);
     }
 }
+
+#[test]
+fn a_pr_opened_on_github_is_offered_and_added() {
+    let mut r = TestRepo::new();
+    r.stack("main", &["a", "b"]);
+    r.add_origin();
+    r.git(["push", "--quiet", "origin", "a", "b", "b:refs/heads/c"]);
+    let mut stack = Stack::new("Letters", "main").unwrap();
+    stack.push("a").unwrap();
+    stack.push("b").unwrap();
+    StackStore::new(&r.path().join(".git"))
+        .save(&[stack])
+        .unwrap();
+
+    let mut app = real_app(&r);
+    let repo = app.repo_mut().unwrap();
+    let root = repo.data.root.clone();
+    // The test's origin is a folder, not GitHub.
+    let remote = RemoteRepo {
+        host: "github.com".into(),
+        slug: RepoSlug::new("acme", "app"),
+    };
+    repo.data.remote = Some(remote);
+    assert!(!text(&mut app, 150, 40).contains("add #8"));
+    app.on_msg(Msg::Prs {
+        root,
+        prs: vec![],
+        pulls: vec![pull(8, "C", "c", "b")],
+    });
+    let screen = text(&mut app, 150, 40);
+    assert!(
+        screen.contains("PR #8 (c) is on top of this stack"),
+        "{screen}"
+    );
+    assert!(screen.contains("add #8"), "{screen}");
+
+    press(&mut app, "i");
+    let msg = app.worker.recv_timeout(Duration::from_secs(20)).unwrap();
+    app.on_msg(msg);
+    let screen = text(&mut app, 150, 40);
+    assert!(screen.contains("Added c to Letters"), "{screen}");
+    assert!(screen.contains("#8"), "{screen}");
+    assert!(!screen.contains("add #8"), "{screen}");
+}
+
+#[test]
+fn adding_a_branch_that_is_only_on_origin_uses_it() {
+    let mut r = TestRepo::new();
+    r.stack("main", &["a", "b"]);
+    r.add_origin();
+    let mut stack = Stack::new("Letters", "main").unwrap();
+    stack.push("a").unwrap();
+    StackStore::new(&r.path().join(".git"))
+        .save(&[stack])
+        .unwrap();
+    let theirs = r.rev("b");
+    r.git(["push", "--quiet", "origin", "b"]);
+    r.checkout("a");
+    r.git(["branch", "-D", "b"]);
+
+    let mut app = real_app(&r);
+    press(&mut app, "ab");
+    app.handle_key(key(KeyCode::Enter));
+    assert_eq!(r.rev("b"), theirs);
+    assert!(app.repo().unwrap().data.stacks[0].stack.contains("b"));
+}

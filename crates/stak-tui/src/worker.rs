@@ -47,6 +47,11 @@ pub enum Msg {
         result: Result<Stack, String>,
     },
     PrClosed(Result<u64, String>),
+    /// PRs from GitHub went on top of a stack.
+    Extended {
+        root: PathBuf,
+        result: Result<Stack, String>,
+    },
     /// The tag of a newer stak, if there is one.
     UpdateChecked(Result<Option<String>, String>),
 }
