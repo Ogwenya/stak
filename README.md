@@ -37,7 +37,6 @@ main ──● schema ──● api ──● validation ──● ui ──● 
 ## Requirements
 
 - git 2.30 or newer
-- Rust 1.85 or newer, to build it
 - For GitHub features, one of these:
   - the [GitHub CLI](https://cli.github.com/), signed in with `gh auth login`
   - a token in `STAK_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN`
@@ -46,13 +45,50 @@ stak runs on Linux, macOS and Windows.
 
 ## Install
 
+On macOS and Linux, and in Git Bash on Windows:
+
 ```sh
-git clone git@github.com:Ogwenya/stak.git
-cd stak
-cargo install --path crates/stak-tui
+curl -fsSL https://raw.githubusercontent.com/Ogwenya/stak/main/install.sh | sh
 ```
 
-This installs the `stak` binary into `~/.cargo/bin`.
+In PowerShell on Windows:
+
+```powershell
+irm https://raw.githubusercontent.com/Ogwenya/stak/main/install.ps1 | iex
+```
+
+Both download the latest release and verify its checksum. To upgrade, run the
+same command again.
+
+stak goes into `/usr/local/bin` on macOS and Linux, using `sudo` if that folder
+needs it. On Windows it goes into `%LOCALAPPDATA%\Programs\stak`, which is added
+to your `PATH`.
+
+### Choose a version or folder
+
+On macOS and Linux, and in Git Bash:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Ogwenya/stak/main/install.sh | sh -s -- v0.1.0
+curl -fsSL https://raw.githubusercontent.com/Ogwenya/stak/main/install.sh | STAK_INSTALL="$HOME/.local/bin" sh
+```
+
+In PowerShell, set either of these before running the install command:
+
+```powershell
+$env:STAK_VERSION = "v0.1.0"
+$env:STAK_INSTALL = "C:\tools\stak"
+```
+
+### Build from source
+
+This needs Rust 1.85 or newer, and installs `stak` into `~/.cargo/bin`:
+
+```sh
+git clone https://github.com/Ogwenya/stak.git
+cd stak
+cargo install --locked --path crates/stak-tui
+```
 
 ## Usage
 
@@ -163,8 +199,55 @@ cargo fmt --all
 ```
 
 The tests run against real git repositories in temporary folders and never
-contact GitHub. CI runs formatting, clippy and the tests on Linux, macOS and
-Windows for every pull request.
+contact GitHub.
+
+### Releasing
+
+The install scripts download prebuilt archives from GitHub releases. Each
+release needs these files, with exactly these names, plus a `.sha256` file for
+each one:
+
+| Platform | Archive |
+|---|---|
+| macOS, Apple silicon | `stak-aarch64-apple-darwin.tar.gz` |
+| macOS, Intel | `stak-x86_64-apple-darwin.tar.gz` |
+| Linux, x86_64 | `stak-x86_64-unknown-linux-musl.tar.gz` |
+| Linux, ARM64 | `stak-aarch64-unknown-linux-musl.tar.gz` |
+| Windows | `stak-x86_64-pc-windows-msvc.zip` |
+
+If a platform's files are missing, the install scripts fail on that platform.
+
+1. Set `version` in `Cargo.toml`, run `cargo build` to update `Cargo.lock`, then
+   commit and push both.
+
+2. Build each archive. On macOS and Linux, set `target` to the middle part of
+   the archive's name. Linux builds also need the `musl-tools` package.
+
+   ```sh
+   target=aarch64-apple-darwin
+   rustup target add "$target"
+   cargo build --release --locked -p stak-tui --target "$target"
+   mkdir -p dist
+   tar -czf "dist/stak-$target.tar.gz" -C "target/$target/release" stak
+   shasum -a 256 "dist/stak-$target.tar.gz" > "dist/stak-$target.tar.gz.sha256"
+   ```
+
+   On Windows, in PowerShell:
+
+   ```powershell
+   $target = "x86_64-pc-windows-msvc"
+   cargo build --release --locked -p stak-tui --target $target
+   New-Item -ItemType Directory -Force dist
+   Compress-Archive -Force "target\$target\release\stak.exe" "dist\stak-$target.zip"
+   (Get-FileHash "dist\stak-$target.zip").Hash | Set-Content "dist\stak-$target.zip.sha256"
+   ```
+
+3. Gather all ten files in `dist` and publish them, using the version from
+   step 1 with a `v` in front:
+
+   ```sh
+   gh release create v0.1.0 dist/* --target main --generate-notes
+   ```
 
 ## License
 
