@@ -1,3 +1,145 @@
+// stak's default key bindings. To change one, copy the screen's section into
+// config.json5 in your config folder (`stak --version` prints where it is) and
+// change the key. Only the keys you list are replaced; bind a key to "Unbound"
+// to switch it off.
+//
+// Keys look like "<s>", "<S>", "<?>", "<ctrl-c>", "<shift-up>", "<enter>",
+// "<esc>", "<tab>", "<backtab>", "<space>", "<backspace>", "<up>", "<down>",
+// "<left>", "<right>", "<pageup>", "<pagedown>", "<home>", "<end>", "<f1>".
 {
-  keybindings: {},
+  keybindings: {
+    // Every screen, unless the screen binds the key itself.
+    Global: {
+      "<ctrl-c>": "Quit",
+    },
+    // Outside a git repository.
+    NoRepo: {
+      "<up>": "Up",
+      "<k>": "Up",
+      "<down>": "Down",
+      "<j>": "Down",
+      "<enter>": "Select",
+      "<g>": "GitInit",
+      "<c>": "Clone",
+      "<o>": "OpenPath",
+      "</>": "Filter",
+      "<?>": "Help",
+      "<esc>": "Back",
+      "<q>": "Quit",
+    },
+    // A repository with no stacks yet.
+    NoStacks: {
+      "<up>": "Up",
+      "<k>": "Up",
+      "<down>": "Down",
+      "<j>": "Down",
+      "<enter>": "Select",
+      "<d>": "Detect",
+      "<n>": "NewStack",
+      "<i>": "Import",
+      "<f>": "Fetch",
+      "<t>": "Terminal",
+      "<?>": "Help",
+      "<q>": "Quit",
+    },
+    // The stack overview.
+    Stack: {
+      "<s>": "Sync",
+      "<b>": "EditBase",
+      "<r>": "Reorder",
+      "<x>": "Remove",
+      "<p>": "Push",
+      "<f>": "Fetch",
+      "<up>": "Up",
+      "<k>": "Up",
+      "<down>": "Down",
+      "<j>": "Down",
+      "<enter>": "Select",
+      "<tab>": "NextPane",
+      "<backtab>": "NextPane",
+      "<[>": "PrevStack",
+      "<]>": "NextStack",
+      "<o>": "CheckOut",
+      "<t>": "Terminal",
+      "<n>": "NewStack",
+      "<a>": "AddBranch",
+      "<u>": "Undo",
+      "<l>": "Land",
+      "<m>": "FixMissing",
+      "<?>": "Help",
+      "<q>": "Quit",
+    },
+    // A sync running or paused on conflicts.
+    Sync: {
+      "<e>": "OpenEditor",
+      "<c>": "CheckAgain",
+      "<enter>": "Select",
+      "<a>": "Abort",
+      "<up>": "Up",
+      "<k>": "Up",
+      "<down>": "Down",
+      "<j>": "Down",
+      "<tab>": "NextPane",
+      "<p>": "Push",
+      "<esc>": "Back",
+      "<t>": "Terminal",
+      "<?>": "Help",
+      "<q>": "Quit",
+    },
+    // The commit prompt after conflicts are resolved. Other keys type into
+    // the message.
+    Commit: {
+      "<enter>": "Select",
+      "<e>": "OpenEditor",
+      "<space>": "ToggleOption",
+      "<esc>": "Back",
+    },
+    Reorder: {
+      "<up>": "Up",
+      "<k>": "Up",
+      "<down>": "Down",
+      "<j>": "Down",
+      "<shift-up>": "MoveUp",
+      "<K>": "MoveUp",
+      "<shift-down>": "MoveDown",
+      "<J>": "MoveDown",
+      "<u>": "ResetOrder",
+      "<enter>": "Select",
+      "<esc>": "Back",
+      "<?>": "Help",
+    },
+    EditBase: {
+      "<up>": "Up",
+      "<k>": "Up",
+      "<down>": "Down",
+      "<j>": "Down",
+      "<enter>": "Select",
+      "<esc>": "Back",
+    },
+    Remove: {
+      "<d>": "ToggleDelete",
+      "<v>": "ToggleRevert",
+      "<c>": "ToggleClosePr",
+      "<enter>": "Select",
+      "<esc>": "Back",
+    },
+    // Lists to pick from, such as stacks found on GitHub.
+    Picker: {
+      "<up>": "Up",
+      "<down>": "Down",
+      "<enter>": "Select",
+      "<esc>": "Back",
+    },
+    // Help and other messages.
+    Message: {
+      "<up>": "Up",
+      "<k>": "Up",
+      "<down>": "Down",
+      "<j>": "Down",
+      "<enter>": "Back",
+      "<esc>": "Back",
+      "<?>": "Back",
+      "<q>": "Back",
+    },
+  },
 }
