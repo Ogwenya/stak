@@ -1,0 +1,10 @@
+[package]
+name = "stak-testkit"
+description = "Test support for stak: throwaway git repos"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+tempfile = "3.27.0"

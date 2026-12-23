@@ -6,3 +6,5 @@ pub mod github;
 pub mod ops;
 pub mod stack;
 pub mod sync;
+
+pub use error::{Error, Result};
