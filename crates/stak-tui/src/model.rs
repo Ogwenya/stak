@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     time::UNIX_EPOCH,
 };
@@ -33,6 +33,9 @@ pub struct RepoData {
     pub remote: Option<RemoteRepo>,
     /// The current branch against its upstream: (ahead, behind).
     pub upstream: Option<(u32, u32)>,
+    /// Branches that left a stack since stak started, so that a fetch doesn't
+    /// put them back.
+    pub taken_out: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -133,6 +136,7 @@ impl RepoData {
                 .flatten()
                 .and_then(|url| parse_remote_url(&url)),
             upstream,
+            taken_out: BTreeSet::new(),
         })
     }
 
@@ -148,6 +152,12 @@ impl RepoData {
                 stack.prs = old.prs.clone();
             }
         }
+        let branches = |data: &Self| -> BTreeSet<String> {
+            let all = data.stacks.iter().flat_map(|s| &s.stack.branches);
+            all.map(|b| b.name.clone()).collect()
+        };
+        let now = branches(&fresh);
+        fresh.taken_out = &(&self.taken_out | &branches(self)) - &now;
         *self = fresh;
         Ok(())
     }

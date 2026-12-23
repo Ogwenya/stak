@@ -253,6 +253,7 @@ fn payments(stacks: Vec<StackData>, head: &str, branches: &[&str]) -> RepoData {
             host: "github.com".into(),
             slug: RepoSlug::new("acme", "payments-service"),
         }),
+        taken_out: Default::default(),
         upstream: Some((0, 0)),
     }
 }
@@ -1208,4 +1209,113 @@ fn an_update_check_with_nothing_new_can_be_repeated() {
         assert!(text(&mut app, 150, 40).contains(says));
         assert_eq!(app.update, Update::Unchecked);
     }
+}
+
+/// A stack of a and b, with PR #8 from c on top of it on GitHub.
+fn app_with_a_new_pr() -> (TestRepo, App, impl Fn(&mut App)) {
+    let mut r = TestRepo::new();
+    r.stack("main", &["a", "b"]);
+    r.add_origin();
+    r.git(["push", "--quiet", "origin", "a", "b", "b:refs/heads/c"]);
+    let mut stack = Stack::new("Letters", "main").unwrap();
+    stack.push("a").unwrap();
+    stack.push("b").unwrap();
+    StackStore::new(&r.path().join(".git"))
+        .save(&[stack])
+        .unwrap();
+    let app = real_app(&r);
+    let root = app.repo().unwrap().data.root.clone();
+    let prs_load = move |app: &mut App| {
+        // The test's origin is a folder, not GitHub.
+        app.repo_mut().unwrap().data.remote = Some(RemoteRepo {
+            host: "github.com".into(),
+            slug: RepoSlug::new("acme", "app"),
+        });
+        app.on_msg(Msg::Prs {
+            root: root.clone(),
+            prs: vec![],
+            pulls: vec![pull(8, "C", "c", "b")],
+        });
+    };
+    (r, app, prs_load)
+}
+
+fn finish_job(app: &mut App) {
+    let msg = app.worker.recv_timeout(Duration::from_secs(20)).unwrap();
+    app.on_msg(msg);
+}
+
+fn has_c(app: &App) -> bool {
+    app.repo().unwrap().data.stacks[0].stack.contains("c")
+}
+
+#[test]
+fn a_new_pr_is_offered_before_any_fetch() {
+    let (_r, mut app, prs_load) = app_with_a_new_pr();
+    prs_load(&mut app);
+    assert!(!app.worker.is_busy());
+    let screen = text(&mut app, 150, 40);
+    assert!(
+        screen.contains("PR #8 (c) is on top of this stack"),
+        "{screen}"
+    );
+    assert!(screen.contains("add #8"), "{screen}");
+
+    press(&mut app, "i");
+    finish_job(&mut app);
+    assert!(has_c(&app));
+    let screen = text(&mut app, 150, 40);
+    assert!(screen.contains("Added PR #8 (c) to Letters"), "{screen}");
+    assert!(!screen.contains("add #8"), "{screen}");
+}
+
+#[test]
+fn fetching_adds_a_new_pr_to_its_stack() {
+    let (_r, mut app, prs_load) = app_with_a_new_pr();
+    let root = app.repo().unwrap().data.root.clone();
+    let fetch = |app: &mut App| {
+        app.on_msg(Msg::Fetched {
+            root: root.clone(),
+            result: Ok(()),
+        });
+        prs_load(app);
+    };
+    fetch(&mut app);
+    finish_job(&mut app);
+    assert!(has_c(&app));
+    let screen = text(&mut app, 150, 40);
+    assert!(screen.contains("Added PR #8 (c) to Letters"), "{screen}");
+
+    // Once undone, fetching again only offers it.
+    press(&mut app, "z");
+    assert!(!has_c(&app));
+    fetch(&mut app);
+    assert!(!app.worker.is_busy());
+    assert!(!has_c(&app));
+    assert!(text(&mut app, 150, 40).contains("add #8"));
+    press(&mut app, "i");
+    finish_job(&mut app);
+    assert!(has_c(&app));
+}
+
+#[test]
+fn adding_a_branch_that_is_only_on_origin_uses_it() {
+    let mut r = TestRepo::new();
+    r.stack("main", &["a", "b"]);
+    r.add_origin();
+    let mut stack = Stack::new("Letters", "main").unwrap();
+    stack.push("a").unwrap();
+    StackStore::new(&r.path().join(".git"))
+        .save(&[stack])
+        .unwrap();
+    let theirs = r.rev("b");
+    r.git(["push", "--quiet", "origin", "b"]);
+    r.checkout("a");
+    r.git(["branch", "-D", "b"]);
+
+    let mut app = real_app(&r);
+    press(&mut app, "ab");
+    app.handle_key(key(KeyCode::Enter));
+    assert_eq!(r.rev("b"), theirs);
+    assert!(app.repo().unwrap().data.stacks[0].stack.contains("b"));
 }

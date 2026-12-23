@@ -83,7 +83,7 @@ impl Action {
             Self::MoveDown => "move the branch down",
             Self::ResetOrder => "reset to the original order",
             Self::Detect => "detect stacks from your branches",
-            Self::Import => "import stacks from GitHub",
+            Self::Import => "import from GitHub: new PRs, or whole stacks",
             Self::GitInit => "git init here",
             Self::Clone => "clone from GitHub",
             Self::OpenPath => "open a path",
