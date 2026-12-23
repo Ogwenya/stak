@@ -47,7 +47,7 @@ use crate::{
         status_bar::Toast,
         sync::{self as sync_ui, Stage, SyncFocus, SyncUi},
     },
-    config::{KeyBindings, Mode, Settings},
+    config::{KeyBindings, Mode, RECENT_FILE, Settings},
     model::{REMOTE, RepoData, save_stack},
     theme::Theme,
     tui::{self, Tui},
@@ -188,7 +188,7 @@ impl App {
     }
 
     fn recent(&self) -> RecentRepos {
-        RecentRepos::new(self.ctx.data_dir.join("recent.json"))
+        RecentRepos::new(self.ctx.data_dir.join(RECENT_FILE))
     }
 
     pub fn open(&mut self, path: &Path) {

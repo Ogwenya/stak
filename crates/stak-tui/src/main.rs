@@ -31,18 +31,16 @@ mod tests;
 
 fn main() -> Result<ExitCode> {
     errors::init()?;
-    logging::init()?;
     let cli = Cli::parse();
+    // Before logging starts, which would put the log file back.
+    if let Some(Command::Uninstall { purge, yes }) = cli.command {
+        return Ok(exit_code(cli::uninstall(purge, yes)));
+    }
+    logging::init()?;
     tracing::info!(path = ?cli.path, "parsed arguments");
 
     if let Some(Command::Update) = cli.command {
-        return Ok(match cli::update() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(err) => {
-                eprintln!("Error: {err}");
-                ExitCode::FAILURE
-            }
-        });
+        return Ok(exit_code(cli::update()));
     }
 
     let cwd = std::env::current_dir()?;
@@ -71,4 +69,14 @@ fn main() -> Result<ExitCode> {
     let result = app.run(&mut tui);
     tui.exit()?;
     result.map(|()| ExitCode::SUCCESS)
+}
+
+fn exit_code(result: stak_core::Result<()>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("Error: {err}");
+            ExitCode::FAILURE
+        }
+    }
 }

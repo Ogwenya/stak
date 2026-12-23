@@ -17,6 +17,8 @@ pub const DATA_ENV: &str = "STAK_DATA";
 /// Overrides the config folder.
 pub const CONFIG_ENV: &str = "STAK_CONFIG";
 pub const CONFIG_FILE: &str = "config.json5";
+/// The list of recent repositories, in the data folder.
+pub const RECENT_FILE: &str = "recent.json";
 const DEFAULT_CONFIG: &str = include_str!("../.config/config.json5");
 
 pub fn get_data_dir() -> PathBuf {

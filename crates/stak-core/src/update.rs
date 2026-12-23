@@ -1,6 +1,10 @@
 //! Updating stak itself, with the same scripts that install it.
 
-use std::{env, path::Path, process::Command};
+use std::{
+    env,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 use serde::Deserialize;
 
@@ -63,15 +67,20 @@ fn parse_version(version: &str) -> Option<(u64, u64, u64, bool)> {
     parts.next().is_none().then_some(parsed)
 }
 
-/// The command that replaces the running stak with release `tag`. It may ask
-/// for a sudo password, so it needs the terminal.
-pub fn installer(tag: &str) -> Result<Command> {
+/// The stak that's running.
+pub fn current_exe() -> Result<PathBuf> {
     let exe = env::current_exe()?;
-    // Update what a symlink points to, not the link. Not on Windows, where this
+    // Act on what a symlink points to, not the link. Not on Windows, where this
     // gives a `\\?\` path that PowerShell can't use.
     #[cfg(not(windows))]
     let exe = exe.canonicalize()?;
-    installer_for(tag, &exe)
+    Ok(exe)
+}
+
+/// The command that replaces the running stak with release `tag`. It may ask
+/// for a sudo password, so it needs the terminal.
+pub fn installer(tag: &str) -> Result<Command> {
+    installer_for(tag, &current_exe()?)
 }
 
 fn installer_for(tag: &str, exe: &Path) -> Result<Command> {

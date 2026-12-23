@@ -10,6 +10,7 @@ pub mod recent;
 pub mod setup;
 pub mod stack;
 pub mod sync;
+pub mod uninstall;
 pub mod update;
 
 pub use error::{Error, Result};

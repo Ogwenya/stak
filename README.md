@@ -72,6 +72,17 @@ stak update
 Or press `u` in stak: once to check for a new version, and again to install it.
 Both replace the copy of stak you're running with the latest release.
 
+### Uninstall
+
+```sh
+stak uninstall
+```
+
+This removes the program and leaves your settings. To delete stak's key
+bindings, settings, list of recent repositories and log as well, use
+`stak uninstall --purge`. Your repositories and the stacks saved in them are
+never touched.
+
 ### Choose a version or folder
 
 On macOS and Linux, and in Git Bash:
