@@ -253,6 +253,7 @@ fn payments(stacks: Vec<StackData>, head: &str, branches: &[&str]) -> RepoData {
             host: "github.com".into(),
             slug: RepoSlug::new("acme", "payments-service"),
         }),
+        taken_out: Default::default(),
         upstream: Some((0, 0)),
     }
 }
@@ -1210,8 +1211,8 @@ fn an_update_check_with_nothing_new_can_be_repeated() {
     }
 }
 
-#[test]
-fn a_pr_opened_on_github_is_offered_and_added() {
+/// A stack of a and b, with PR #8 from c on top of it on GitHub.
+fn app_with_a_new_pr() -> (TestRepo, App, impl Fn(&mut App)) {
     let mut r = TestRepo::new();
     r.stack("main", &["a", "b"]);
     r.add_origin();
@@ -1222,22 +1223,37 @@ fn a_pr_opened_on_github_is_offered_and_added() {
     StackStore::new(&r.path().join(".git"))
         .save(&[stack])
         .unwrap();
-
-    let mut app = real_app(&r);
-    let repo = app.repo_mut().unwrap();
-    let root = repo.data.root.clone();
-    // The test's origin is a folder, not GitHub.
-    let remote = RemoteRepo {
-        host: "github.com".into(),
-        slug: RepoSlug::new("acme", "app"),
+    let app = real_app(&r);
+    let root = app.repo().unwrap().data.root.clone();
+    let prs_load = move |app: &mut App| {
+        // The test's origin is a folder, not GitHub.
+        app.repo_mut().unwrap().data.remote = Some(RemoteRepo {
+            host: "github.com".into(),
+            slug: RepoSlug::new("acme", "app"),
+        });
+        app.on_msg(Msg::Prs {
+            root: root.clone(),
+            prs: vec![],
+            pulls: vec![pull(8, "C", "c", "b")],
+        });
     };
-    repo.data.remote = Some(remote);
-    assert!(!text(&mut app, 150, 40).contains("add #8"));
-    app.on_msg(Msg::Prs {
-        root,
-        prs: vec![],
-        pulls: vec![pull(8, "C", "c", "b")],
-    });
+    (r, app, prs_load)
+}
+
+fn finish_job(app: &mut App) {
+    let msg = app.worker.recv_timeout(Duration::from_secs(20)).unwrap();
+    app.on_msg(msg);
+}
+
+fn has_c(app: &App) -> bool {
+    app.repo().unwrap().data.stacks[0].stack.contains("c")
+}
+
+#[test]
+fn a_new_pr_is_offered_before_any_fetch() {
+    let (_r, mut app, prs_load) = app_with_a_new_pr();
+    prs_load(&mut app);
+    assert!(!app.worker.is_busy());
     let screen = text(&mut app, 150, 40);
     assert!(
         screen.contains("PR #8 (c) is on top of this stack"),
@@ -1246,12 +1262,40 @@ fn a_pr_opened_on_github_is_offered_and_added() {
     assert!(screen.contains("add #8"), "{screen}");
 
     press(&mut app, "i");
-    let msg = app.worker.recv_timeout(Duration::from_secs(20)).unwrap();
-    app.on_msg(msg);
+    finish_job(&mut app);
+    assert!(has_c(&app));
     let screen = text(&mut app, 150, 40);
-    assert!(screen.contains("Added c to Letters"), "{screen}");
-    assert!(screen.contains("#8"), "{screen}");
+    assert!(screen.contains("Added PR #8 (c) to Letters"), "{screen}");
     assert!(!screen.contains("add #8"), "{screen}");
+}
+
+#[test]
+fn fetching_adds_a_new_pr_to_its_stack() {
+    let (_r, mut app, prs_load) = app_with_a_new_pr();
+    let root = app.repo().unwrap().data.root.clone();
+    let fetch = |app: &mut App| {
+        app.on_msg(Msg::Fetched {
+            root: root.clone(),
+            result: Ok(()),
+        });
+        prs_load(app);
+    };
+    fetch(&mut app);
+    finish_job(&mut app);
+    assert!(has_c(&app));
+    let screen = text(&mut app, 150, 40);
+    assert!(screen.contains("Added PR #8 (c) to Letters"), "{screen}");
+
+    // Once undone, fetching again only offers it.
+    press(&mut app, "z");
+    assert!(!has_c(&app));
+    fetch(&mut app);
+    assert!(!app.worker.is_busy());
+    assert!(!has_c(&app));
+    assert!(text(&mut app, 150, 40).contains("add #8"));
+    press(&mut app, "i");
+    finish_job(&mut app);
+    assert!(has_c(&app));
 }
 
 #[test]

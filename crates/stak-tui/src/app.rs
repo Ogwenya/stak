@@ -168,6 +168,8 @@ pub struct App {
     pub worker: Worker,
     pub auth: Auth,
     pub update: Update,
+    /// The user fetched, so PRs that load next go into their stacks.
+    pub add_new_prs: bool,
     pub quit: bool,
     pub hits: Hits,
 }
@@ -191,6 +193,7 @@ impl App {
             worker: Worker::default(),
             auth: Auth::Unknown,
             update: Update::default(),
+            add_new_prs: false,
             quit: false,
             hits: Hits::default(),
         }
@@ -494,6 +497,7 @@ impl App {
                     Ok(()) => {
                         self.toast = Some(Toast::ok(format!("Fetched from {REMOTE}")));
                         self.reload();
+                        self.add_new_prs = true;
                         self.load_prs();
                     }
                     Err(err) => self.toast = Some(Toast::error(err)),
@@ -515,9 +519,13 @@ impl App {
                 if let View::Home(home) = &mut r.view {
                     home.chains = Self::detect(&r.git, &r.data, r.pulls.as_deref());
                 }
-                self.offer_new_prs();
+                let add = std::mem::take(&mut self.add_new_prs);
+                if !(add && self.add_fetched_prs()) {
+                    self.offer_new_prs();
+                }
             }
             Msg::PrsFailed { root, error } => {
+                self.add_new_prs = false;
                 if self.is_current(&root) {
                     self.toast = Some(Toast::warn(format!("Couldn't load PRs: {error}")));
                 }
@@ -601,18 +609,18 @@ impl App {
                 if !self.is_current(&root) {
                     return;
                 }
-                match result {
-                    Ok(stack) => {
-                        self.reload();
-                        if let Some(top) = stack.top() {
-                            self.select_branch(&stack.name, &top.name);
-                            self.toast =
-                                Some(Toast::ok(format!("Added {} to {}", top.name, stack.name)));
+                // Some may have gone in before one failed.
+                self.reload();
+                self.toast = Some(match result {
+                    Ok(added) => Toast::ok(match added.as_slice() {
+                        [(stack, branch, number)] => {
+                            format!("Added PR #{number} ({branch}) to {stack}")
                         }
-                        self.load_prs();
-                    }
-                    Err(err) => self.toast = Some(Toast::error(err)),
-                }
+                        many => format!("Added {} PRs from GitHub", many.len()),
+                    }),
+                    Err(err) => Toast::error(err),
+                });
+                self.load_prs();
             }
             Msg::PrClosed(result) => match result {
                 Ok(n) => {
@@ -1358,12 +1366,13 @@ impl App {
                 }
             }
             Action::Import => {
-                if r.new_prs(si).is_empty() {
+                let new = r.new_prs(si);
+                if new.is_empty() {
                     self.start_import();
                 } else if self.worker.is_busy() {
                     self.toast = Some(Toast::info("Still working; try again in a moment"));
                 } else {
-                    self.add_new_prs(si);
+                    self.add_prs(vec![(si, new)]);
                 }
             }
             Action::Land => {
@@ -1801,19 +1810,60 @@ impl App {
         self.toast = Some(Toast::info(text));
     }
 
-    fn add_new_prs(&mut self, stack_index: usize) {
+    /// After a fetch: puts new PRs on top of every stack they belong to, apart
+    /// from branches the user took out. Returns false if there are none.
+    fn add_fetched_prs(&mut self) -> bool {
+        let Some(r) = self.repo() else {
+            return false;
+        };
+        // Not while a reorder or a sync is open on the stack as it was.
+        if !matches!(r.view, View::Stack(_)) {
+            return false;
+        }
+        let new: Vec<_> = (0..r.data.stacks.len())
+            .map(|i| {
+                let mut prs = r.new_prs(i);
+                let wanted = prs
+                    .iter()
+                    .take_while(|(b, _)| !r.data.taken_out.contains(b))
+                    .count();
+                prs.truncate(wanted);
+                (i, prs)
+            })
+            .filter(|(_, prs)| !prs.is_empty())
+            .collect();
+        let any = !new.is_empty();
+        if any {
+            self.add_prs(new);
+        }
+        any
+    }
+
+    /// Puts PRs on top of stacks: (stack index, its new branches).
+    fn add_prs(&mut self, new: Vec<(usize, Vec<(String, u64)>)>) {
         let Some(r) = self.repo() else {
             return;
         };
-        let new = r.new_prs(stack_index);
         let git = r.git.clone();
         let root = r.data.root.clone();
-        let stack = r.data.stacks[stack_index].stack.clone();
-        self.worker
-            .spawn("adding from GitHub", move || Msg::Extended {
+        let new: Vec<_> = new
+            .into_iter()
+            .map(|(i, prs)| (r.data.stacks[i].stack.clone(), prs))
+            .collect();
+        self.worker.spawn("adding PRs to the stack", move || {
+            let add = || {
+                let mut added = Vec::new();
+                for (stack, prs) in new {
+                    import::add_on_top(&git, &stack, &prs, REMOTE)?;
+                    added.extend(prs.into_iter().map(|(b, n)| (stack.name.clone(), b, n)));
+                }
+                Ok(added)
+            };
+            Msg::Extended {
                 root,
-                result: import::add_on_top(&git, &stack, &new, REMOTE).map_err(|e| e.to_string()),
-            });
+                result: add().map_err(|e: stak_core::Error| e.to_string()),
+            }
+        });
     }
 
     fn start_import(&mut self) {

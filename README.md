@@ -127,7 +127,8 @@ If the repository has no stacks yet, stak offers to detect them from your
 branches, start one from the current branch, or import one from GitHub.
 
 If someone opens a PR on GitHub on top of your stack's top branch, press `f` to
-fetch. stak shows the PR and `i` adds it to the stack.
+fetch and stak adds it to the stack. If you then take it out with `x` or `z`,
+stak leaves it out until you add it with `i` or restart stak and fetch.
 
 `stak --version` prints the version, the config folder and the log file.
 
