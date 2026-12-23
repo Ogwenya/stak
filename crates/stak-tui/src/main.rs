@@ -1,12 +1,14 @@
 //! stak: a terminal UI for stacked pull requests that only ever merges upward.
 
+use std::process::ExitCode;
+
 use clap::Parser;
 use color_eyre::Result;
 use stak_core::git::Git;
 
 use crate::{
     app::{App, Ctx},
-    cli::Cli,
+    cli::{Cli, Command},
     config::{KeyBindings, Settings, get_config_dir, get_data_dir},
     theme::{ColorMode, Theme},
     tui::Tui,
@@ -27,11 +29,21 @@ mod worker;
 #[cfg(test)]
 mod tests;
 
-fn main() -> Result<()> {
+fn main() -> Result<ExitCode> {
     errors::init()?;
     logging::init()?;
     let cli = Cli::parse();
     tracing::info!(path = ?cli.path, "parsed arguments");
+
+    if let Some(Command::Update) = cli.command {
+        return Ok(match cli::update() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("Error: {err}");
+                ExitCode::FAILURE
+            }
+        });
+    }
 
     let cwd = std::env::current_dir()?;
     let path = match cli.path {
@@ -58,5 +70,5 @@ fn main() -> Result<()> {
     tui.enter()?;
     let result = app.run(&mut tui);
     tui.exit()?;
-    result
+    result.map(|()| ExitCode::SUCCESS)
 }

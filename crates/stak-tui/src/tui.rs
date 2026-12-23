@@ -1,7 +1,7 @@
 use std::{
     io::{Stdout, stdout},
     path::Path,
-    process::Command,
+    process::{Command, Output, Stdio},
     time::Duration,
 };
 
@@ -56,6 +56,17 @@ impl Tui {
         let status = command.status();
         self.enter()?;
         Ok(status?)
+    }
+
+    /// Like [`Self::run_outside`], but keeps what the command writes to stderr.
+    pub fn run_outside_for_errors(&mut self, mut command: Command) -> Result<Output> {
+        self.exit()?;
+        let output = command
+            .stdin(Stdio::inherit())
+            .stdout(Stdio::inherit())
+            .output();
+        self.enter()?;
+        Ok(output?)
     }
 
     /// Waits up to `timeout` for a key press, mouse event, paste or resize.

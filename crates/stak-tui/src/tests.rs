@@ -32,7 +32,7 @@ use stak_core::{
 use stak_testkit::TestRepo;
 
 use crate::{
-    app::{App, Auth, Ctx, Overlay, RepoUi, Screen, View, finish_message},
+    app::{App, Auth, Ctx, Effect, Overlay, RepoUi, Screen, Update, View, finish_message},
     components::{
         commit::CommitUi,
         edit_base::EditBaseUi,
@@ -48,6 +48,7 @@ use crate::{
     config::{KeyBindings, Mode, Settings},
     model::{RepoData, StackData},
     theme::{ColorMode, Theme},
+    worker::Msg,
 };
 
 /// 2026-12-14 10:00 UTC, so "2 min ago" stays put.
@@ -740,27 +741,64 @@ fn press(app: &mut App, keys: &str) {
 
 #[test]
 fn every_action_shown_in_the_designs_has_a_key() {
-    use crate::action::Action::*;
+    use crate::action::Action::{self, *};
     let keys = KeyBindings::defaults();
     let needed: &[(Mode, &[crate::action::Action])] = &[
         (
             Mode::NoRepo,
             &[
-                Up, Down, Select, GitInit, Clone, OpenPath, Filter, Quit, Help,
+                Up,
+                Down,
+                Select,
+                GitInit,
+                Clone,
+                OpenPath,
+                Filter,
+                Quit,
+                Help,
+                Action::Update,
             ],
         ),
         (
             Mode::NoStacks,
             &[
-                Detect, NewStack, Import, Up, Down, Select, Help, Quit, Fetch,
+                Detect,
+                NewStack,
+                Import,
+                Up,
+                Down,
+                Select,
+                Help,
+                Quit,
+                Fetch,
+                Action::Update,
             ],
         ),
         (
             Mode::Stack,
             &[
-                Sync, EditBase, Reorder, Remove, Push, Fetch, Up, Down, Select, NextPane, Help,
-                Quit, CheckOut, Terminal, NewStack, AddBranch, Undo, Land, FixMissing, PrevStack,
+                Sync,
+                EditBase,
+                Reorder,
+                Remove,
+                Push,
+                Fetch,
+                Up,
+                Down,
+                Select,
+                NextPane,
+                Help,
+                Quit,
+                CheckOut,
+                Terminal,
+                NewStack,
+                AddBranch,
+                Undo,
+                Land,
+                FixMissing,
+                PrevStack,
                 NextStack,
+                Action::Update,
             ],
         ),
         (
@@ -915,7 +953,11 @@ fn a_full_conflict_round_trip() {
     let effect = app.handle_key(key(KeyCode::Char('e')));
     match effect {
         Some(crate::app::Effect::Edit { path, line, .. }) => {
-            assert_eq!(path, r.path().join("shared.txt"));
+            // git resolves symlinks, and macOS's temp folder is behind one.
+            assert_eq!(
+                path.canonicalize().unwrap(),
+                r.path().join("shared.txt").canonicalize().unwrap()
+            );
             assert_eq!(line, Some(1));
         }
         other => panic!("expected the editor, got {other:?}"),
@@ -1022,8 +1064,8 @@ fn reorder_then_undo_by_keyboard() {
     assert_eq!(order, ["a", "c", "b"]);
     assert!(r.is_ancestor("c", "b"));
 
-    // u: undo puts the order and the tips back.
-    press(&mut app, "u");
+    // z: undo puts the order and the tips back.
+    press(&mut app, "z");
     let after: Vec<String> = ["a", "b", "c"].iter().map(|x| r.rev(x)).collect();
     assert_eq!(after, tips);
     let order: Vec<&str> = app.repo().unwrap().data.stacks[0]
@@ -1116,4 +1158,54 @@ fn background_jobs_report_back() {
         Some("Closed PR #7")
     );
     assert!(!app.worker.is_busy());
+}
+
+#[test]
+fn updating_takes_two_presses() {
+    let u = key(KeyCode::Char('u'));
+    for build in [
+        || main_app(ColorMode::TrueColor),
+        no_repo_app,
+        no_stacks_app,
+    ] {
+        let mut app = build();
+        // Tests are offline, so the first press starts nothing.
+        assert_eq!(app.handle_key(u), None);
+        app.update = Update::Checking;
+        assert_eq!(app.handle_key(u), None);
+
+        app.on_msg(Msg::UpdateChecked(Ok(Some("v9.0.0".into()))));
+        let screen = text(&mut app, 150, 40);
+        assert!(screen.contains("stak v9.0.0 is out"), "{screen}");
+        assert!(screen.contains("Press u again to update"), "{screen}");
+        assert_eq!(app.handle_key(u), Some(Effect::Update("v9.0.0".into())));
+
+        // A failure shows why, and the next press tries again.
+        app.after_update("v9.0.0".into(), Err("Error: checksum mismatch\n".into()));
+        assert!(text(&mut app, 150, 40).contains("checksum mismatch"));
+        app.handle_key(key(KeyCode::Esc));
+        assert_eq!(app.handle_key(u), Some(Effect::Update("v9.0.0".into())));
+
+        app.after_update("v9.0.0".into(), Ok(()));
+        assert!(text(&mut app, 150, 40).contains("Updated to v9.0.0"));
+        assert_eq!(app.handle_key(u), None);
+        assert!(text(&mut app, 150, 40).contains("Updated to v9.0.0"));
+    }
+}
+
+#[test]
+fn an_update_check_with_nothing_new_can_be_repeated() {
+    let mut app = main_app(ColorMode::TrueColor);
+    for (result, says) in [
+        (Ok(None), "is the latest version"),
+        (
+            Err("offline".to_owned()),
+            "Couldn't check for updates: offline",
+        ),
+    ] {
+        app.update = Update::Checking;
+        app.on_msg(Msg::UpdateChecked(result));
+        assert!(text(&mut app, 150, 40).contains(says));
+        assert_eq!(app.update, Update::Unchecked);
+    }
 }

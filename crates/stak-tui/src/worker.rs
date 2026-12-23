@@ -47,6 +47,8 @@ pub enum Msg {
         result: Result<Stack, String>,
     },
     PrClosed(Result<u64, String>),
+    /// The tag of a newer stak, if there is one.
+    UpdateChecked(Result<Option<String>, String>),
 }
 
 /// Runs jobs on their own threads and hands their results back.

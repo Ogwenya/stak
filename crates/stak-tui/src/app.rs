@@ -23,6 +23,7 @@ use stak_core::{
     setup,
     stack::{BranchState, StackStore, status},
     sync::{Progress, SyncEngine, plan::sync_plan},
+    update,
 };
 
 use crate::{
@@ -120,6 +121,8 @@ pub enum Effect {
     },
     Shell(PathBuf),
     OpenUrl(String),
+    /// Install this release of stak over the running one.
+    Update(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,6 +133,18 @@ pub enum AfterEdit {
     CommitMessage,
 }
 
+/// Where updating stak itself has got to.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Update {
+    #[default]
+    Unchecked,
+    Checking,
+    /// This release is out; updating again installs it.
+    Available(String),
+    /// Installed, but this run is still the old one.
+    Installed(String),
+}
+
 pub struct App {
     pub ctx: Ctx,
     pub screen: Screen,
@@ -137,6 +152,7 @@ pub struct App {
     pub toast: Option<Toast>,
     pub worker: Worker,
     pub auth: Auth,
+    pub update: Update,
     pub quit: bool,
     pub hits: Hits,
 }
@@ -159,6 +175,7 @@ impl App {
             toast: None,
             worker: Worker::default(),
             auth: Auth::Unknown,
+            update: Update::default(),
             quit: false,
             hits: Hits::default(),
         }
@@ -573,6 +590,25 @@ impl App {
                     self.toast = Some(Toast::error(format!("Couldn't close the PR: {err}")))
                 }
             },
+            Msg::UpdateChecked(result) => {
+                self.update = Update::Unchecked;
+                self.toast = Some(match result {
+                    Ok(Some(tag)) => {
+                        let key = self.ctx.keys.key_for(self.mode(), Action::Update);
+                        let toast = Toast::info(format!(
+                            "stak {tag} is out (you have {}). Press {} again to update",
+                            update::VERSION,
+                            key.as_deref().unwrap_or("u"),
+                        ));
+                        self.update = Update::Available(tag);
+                        toast
+                    }
+                    Ok(None) => {
+                        Toast::ok(format!("stak {} is the latest version", update::VERSION))
+                    }
+                    Err(err) => Toast::error(format!("Couldn't check for updates: {err}")),
+                });
+            }
         }
     }
 
@@ -843,6 +879,9 @@ impl App {
             }));
             return None;
         }
+        if action == Action::Update {
+            return self.update_stak();
+        }
         match &self.screen {
             Screen::NoRepo(_) => self.update_no_repo(action),
             Screen::Repo(r) => match r.view {
@@ -851,6 +890,42 @@ impl App {
                 View::Sync(_) => self.update_sync(action),
                 View::Reorder(_) => self.update_reorder(action),
             },
+        }
+    }
+
+    /// The first press looks for a newer stak and the second installs it.
+    fn update_stak(&mut self) -> Option<Effect> {
+        match &self.update {
+            Update::Unchecked => {
+                if self.ctx.offline {
+                    return None;
+                }
+                self.update = Update::Checking;
+                self.worker.spawn("checking for updates", || {
+                    Msg::UpdateChecked(update::check().map_err(|e| e.to_string()))
+                });
+            }
+            Update::Checking => {}
+            Update::Available(tag) => return Some(Effect::Update(tag.clone())),
+            Update::Installed(tag) => self.toast = Some(installed_toast(tag)),
+        }
+        None
+    }
+
+    /// After the installer ran: says how it went.
+    pub fn after_update(&mut self, tag: String, result: Result<(), String>) {
+        match result {
+            Ok(()) => {
+                self.toast = Some(installed_toast(&tag));
+                self.update = Update::Installed(tag);
+            }
+            Err(err) => {
+                self.overlay = Some(Overlay::Message(MessageUi::new(
+                    "stak was not updated",
+                    Tone::Bad,
+                    err.lines().map(|l| (Tone::Bad, l.to_owned())).collect(),
+                )));
+            }
         }
     }
 
@@ -1908,10 +1983,28 @@ impl App {
                 self.reload();
             }
             Effect::OpenUrl(url) => tui::open_url(&url),
+            Effect::Update(tag) => {
+                let result = match update::installer(&tag) {
+                    Ok(command) => {
+                        let output = tui.run_outside_for_errors(command)?;
+                        if output.status.success() {
+                            Ok(())
+                        } else {
+                            Err(String::from_utf8_lossy(&output.stderr).into_owned())
+                        }
+                    }
+                    Err(err) => Err(err.to_string()),
+                };
+                self.after_update(tag, result);
+            }
         }
         tui.terminal.clear()?;
         Ok(())
     }
+}
+
+fn installed_toast(tag: &str) -> Toast {
+    Toast::ok(format!("Updated to {tag}. Quit and reopen stak to use it"))
 }
 
 /// Below this, stak only asks for a bigger terminal. The layout is designed
