@@ -228,51 +228,14 @@ contact GitHub.
 
 ### Releasing
 
-The install scripts download prebuilt archives from GitHub releases. Each
-release needs these files, with exactly these names, plus a `.sha256` file for
-each one:
+Every push to `main`, including a merged pull request, runs
+[a workflow](.github/workflows/release.yml) that tests stak and builds it for
+macOS, Linux and Windows. If the version in `Cargo.toml` has no release yet, the
+workflow publishes one, which the install scripts and `stak update` then use.
 
-| Platform | Archive |
-|---|---|
-| macOS, Apple silicon | `stak-aarch64-apple-darwin.tar.gz` |
-| macOS, Intel | `stak-x86_64-apple-darwin.tar.gz` |
-| Linux, x86_64 | `stak-x86_64-unknown-linux-musl.tar.gz` |
-| Linux, ARM64 | `stak-aarch64-unknown-linux-musl.tar.gz` |
-| Windows | `stak-x86_64-pc-windows-msvc.zip` |
-
-If a platform's files are missing, the install scripts fail on that platform.
-
-1. Set `version` in `Cargo.toml`, run `cargo build` to update `Cargo.lock`, then
-   commit and push both.
-
-2. Build each archive. On macOS and Linux, set `target` to the middle part of
-   the archive's name. Linux builds also need the `musl-tools` package.
-
-   ```sh
-   target=aarch64-apple-darwin
-   rustup target add "$target"
-   cargo build --release --locked -p stak-tui --target "$target"
-   mkdir -p dist
-   tar -czf "dist/stak-$target.tar.gz" -C "target/$target/release" stak
-   shasum -a 256 "dist/stak-$target.tar.gz" > "dist/stak-$target.tar.gz.sha256"
-   ```
-
-   On Windows, in PowerShell:
-
-   ```powershell
-   $target = "x86_64-pc-windows-msvc"
-   cargo build --release --locked -p stak-tui --target $target
-   New-Item -ItemType Directory -Force dist
-   Compress-Archive -Force "target\$target\release\stak.exe" "dist\stak-$target.zip"
-   (Get-FileHash "dist\stak-$target.zip").Hash | Set-Content "dist\stak-$target.zip.sha256"
-   ```
-
-3. Gather all ten files in `dist` and publish them, using the version from
-   step 1 with a `v` in front:
-
-   ```sh
-   gh release create v0.1.0 dist/* --target main --generate-notes
-   ```
+To release a new version, raise `version` in `Cargo.toml`, run `cargo build` to
+update `Cargo.lock`, and merge both into `main`. Nothing is published if a test
+or a build fails.
 
 ## License
 
