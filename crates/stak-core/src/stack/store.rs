@@ -1,14 +1,13 @@
 use std::{
     collections::HashMap,
-    fs::{self, File},
-    io::Write,
+    fs,
     path::{Path, PathBuf},
 };
 
 use serde::{Deserialize, Serialize};
 
 use super::Stack;
-use crate::{Error, Result, git::Repo};
+use crate::{Error, Result, atomic, git::Repo};
 
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -59,32 +58,17 @@ impl StackStore {
         Ok(file.stacks)
     }
 
-    /// Writes every stack. The data goes to a temporary file that is flushed to
-    /// disk and then renamed over the old one, so a killed process leaves either
-    /// the old file or the new one, never half of one.
+    /// Writes every stack, safely: a killed process leaves the old file or the
+    /// new one, never half of one.
     pub fn save(&self, stacks: &[Stack]) -> Result<()> {
         check_all(stacks)?;
-        let dir = self.path.parent().expect("store path has a parent");
-        fs::create_dir_all(dir)?;
-
         let file = StoreFile {
             version: SCHEMA_VERSION,
             stacks: stacks.to_vec(),
         };
         let mut bytes = serde_json::to_vec_pretty(&file)?;
         bytes.push(b'\n');
-
-        let tmp = dir.join(format!(".stacks.json.{}.tmp", std::process::id()));
-        let written = (|| {
-            let mut out = File::create(&tmp)?;
-            out.write_all(&bytes)?;
-            out.sync_all()?;
-            fs::rename(&tmp, &self.path)
-        })();
-        if let Err(err) = written {
-            let _ = fs::remove_file(&tmp);
-            return Err(err.into());
-        }
+        atomic::write(&self.path, &bytes)?;
         Ok(())
     }
 
