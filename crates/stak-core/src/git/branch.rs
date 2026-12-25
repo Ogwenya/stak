@@ -12,18 +12,6 @@ pub fn looks_like_base(name: &str) -> bool {
     BASE_NAMES.contains(&name) || name.starts_with("release/")
 }
 
-/// Local branches whose tips `rev` contains, `rev`'s own branch included.
-pub fn merged_into(git: &Git, rev: &str) -> Result<BTreeSet<String>> {
-    let out = git.run([
-        "for-each-ref",
-        "--format=%(refname:short)",
-        "--merged",
-        rev,
-        "refs/heads",
-    ])?;
-    Ok(out.lines().map(str::to_owned).collect())
-}
-
 pub fn local_ref(branch: &str) -> String {
     format!("refs/heads/{branch}")
 }

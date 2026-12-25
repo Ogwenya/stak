@@ -118,6 +118,57 @@ fn a_branch_built_on_two_branches_is_left_out() {
     );
 }
 
+#[test]
+fn a_chain_on_a_moved_base_starts_at_the_closest_one() {
+    let r = refunds_repo();
+    r.checkout("release/2.4");
+    r.commit_file("release.txt", "r\n", "release only");
+    r.stack("release/2.4", &["hotfix/a", "hotfix/b"]);
+    // Neither base is inside the branches built on it any more.
+    for base in ["main", "release/2.4"] {
+        r.checkout(base);
+        r.commit_file("moved.txt", base, "base moved on");
+    }
+    // Shares no history with any base, so it has no parent.
+    r.git(["checkout", "--quiet", "--orphan", "unrelated"]);
+    r.commit("unrelated");
+
+    let chains = detect::detect(&git(&r), &[], &[], "origin").unwrap();
+    let paths: Vec<_> = chains.iter().map(|c| c.path()).collect();
+    assert_eq!(
+        paths,
+        [
+            "main → feat/refunds-model → feat/refunds-api → feat/refunds-ui",
+            "release/2.4 → hotfix/a → hotfix/b",
+        ]
+    );
+}
+
+/// Detection runs before the first frame. When it started git once per pair of
+/// branches, a repository with 200 of them seemed to hang.
+#[test]
+fn detection_runs_as_many_git_commands_for_many_branches_as_for_few() {
+    let r = refunds_repo();
+    let commands = |log: &str| {
+        let trace = r.scratch().join(log);
+        let git = git(&r).with_env("GIT_TRACE", trace.as_os_str());
+        let chains = detect::detect(&git, &[], &[], "origin").unwrap();
+        let trace = fs::read_to_string(trace).unwrap();
+        (trace.matches("trace: built-in: git").count(), chains)
+    };
+    let (few, _) = commands("few.log");
+    assert!(few > 0, "git traced nothing");
+
+    // More than 64, so that the branches don't fit in one word of a set.
+    let names: Vec<String> = (0..70).map(|i| format!("long/{i:02}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    r.stack("main", &names);
+    let (many, chains) = commands("many.log");
+    assert_eq!(many, few);
+    let long = chains.iter().find(|c| c.branches[0] == "long/00").unwrap();
+    assert_eq!(long.branches, names);
+}
+
 // 5.4
 
 #[test]

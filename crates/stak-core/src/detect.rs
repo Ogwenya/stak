@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
     Error, Result,
-    git::{Git, branch, repo},
+    git::{BranchGraph, Git, branch, repo},
     github::{PrState, PullRequest},
     stack::{Stack, StackStore},
 };
@@ -58,7 +58,6 @@ pub fn detect(
         .iter()
         .flat_map(|s| s.branches.iter().map(|b| b.name.as_str()))
         .collect();
-    let all = branch::list_local(git)?;
     let default = repo::default_branch(git, remote)?;
     let open: BTreeMap<&str, &PullRequest> = pulls
         .iter()
@@ -72,38 +71,31 @@ pub fn detect(
             || (pulls.iter().any(|p| p.base == name) && !pr_heads.contains(name))
     };
 
-    let mut tips = BTreeMap::new();
-    for name in &all {
-        tips.insert(name.as_str(), branch::tip(git, &branch::local_ref(name))?);
-    }
+    let graph = BranchGraph::load(git, is_base)?;
 
     // The parent of each candidate branch.
     let mut parent: BTreeMap<&str, &str> = BTreeMap::new();
-    for name in all.iter().map(String::as_str) {
+    for name in graph.branches() {
         if is_base(name) || in_stacks.contains(name) {
             continue;
         }
-        let contained = branch::merged_into(git, &branch::local_ref(name))?;
         // Branches below this one: their tips are in it, and they aren't the
         // same commit (two branches on one commit can't be ordered).
-        let below: Vec<&str> = contained
-            .iter()
-            .filter_map(|b| tips.get_key_value(b.as_str()).map(|(k, _)| *k))
-            .filter(|b| *b != name && tips.get(b) != tips.get(name) && !in_stacks.contains(b))
+        let below: Vec<&str> = graph
+            .branches()
+            .filter(|b| {
+                graph.contains(name, b) && !graph.same_commit(name, b) && !in_stacks.contains(b)
+            })
             .collect();
 
         // The nearest branches below: those no other branch below contains.
         // Several on one commit count as one; the main branch is preferred.
-        let mut nearest = maximal(git, &below, &tips)?;
+        let mut nearest = maximal(&graph, &below);
         let preferred = |b: &&str| (Some(*b) != default.as_deref(), !is_base(b), b.to_string());
         let chosen = match open.get(name).map(|p| p.base.as_str()) {
             Some(base) if nearest.contains(&base) => Some(base),
-            _ if nearest.is_empty() => closest_base(
-                git,
-                name,
-                all.iter().map(String::as_str).filter(|b| is_base(b)),
-            )?,
-            _ if nearest.iter().all(|b| tips.get(b) == tips.get(nearest[0])) => {
+            _ if nearest.is_empty() => closest_base(&graph, name, is_base),
+            _ if nearest.iter().all(|b| graph.same_commit(b, nearest[0])) => {
                 nearest.sort_by_key(preferred);
                 Some(nearest[0])
             }
@@ -121,7 +113,7 @@ pub fn detect(
     }
 
     let mut chains = Vec::new();
-    for base in all.iter().map(String::as_str).filter(|b| is_base(b)) {
+    for base in graph.branches().filter(|b| is_base(b)) {
         for first in children.get(base).into_iter().flatten() {
             let mut branches = vec![first.to_string()];
             let mut at = *first;
@@ -161,46 +153,27 @@ pub fn detect(
 
 /// The branches in `below` that no other branch in `below` contains, apart
 /// from ones on the same commit.
-fn maximal<'a>(
-    git: &Git,
-    below: &[&'a str],
-    tips: &BTreeMap<&str, String>,
-) -> Result<Vec<&'a str>> {
-    let mut found = Vec::new();
-    for c in below {
-        let mut covered = false;
-        for d in below {
-            if c != d
-                && tips.get(c) != tips.get(d)
-                && branch::contains(git, &branch::local_ref(d), &branch::local_ref(c))?
-            {
-                covered = true;
-                break;
-            }
-        }
-        if !covered {
-            found.push(*c);
-        }
-    }
-    Ok(found)
+fn maximal<'a>(graph: &BranchGraph, below: &[&'a str]) -> Vec<&'a str> {
+    let covers = |d: &str, c: &str| !graph.same_commit(c, d) && graph.contains(d, c);
+    below
+        .iter()
+        .copied()
+        .filter(|c| !below.iter().any(|d| covers(d, c)))
+        .collect()
 }
 
+/// The base branch that `name` has the fewest commits on top of.
 fn closest_base<'a>(
-    git: &Git,
+    graph: &'a BranchGraph,
     name: &str,
-    bases: impl Iterator<Item = &'a str>,
-) -> Result<Option<&'a str>> {
-    let mut best: Option<(&str, u32)> = None;
-    for base in bases {
-        let Some(fork) = branch::merge_base(git, name, base)? else {
-            continue;
-        };
-        let distance = crate::ops::count_commits(git, name, &[fork.as_str()])?;
-        if best.is_none_or(|(_, d)| distance < d) {
-            best = Some((base, distance));
-        }
-    }
-    Ok(best.map(|(b, _)| b))
+    is_base: impl Fn(&str) -> bool,
+) -> Option<&'a str> {
+    graph
+        .branches()
+        .filter(|b| is_base(b))
+        .filter_map(|base| Some((graph.distance(name, base)?, base)))
+        .min_by_key(|(distance, _)| *distance)
+        .map(|(_, base)| base)
 }
 
 /// "Refunds" from feat/refunds-model, feat/refunds-api, feat/refunds-ui: the
