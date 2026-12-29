@@ -1,4 +1,4 @@
-# stak
+<h1><img src="assets/logo.svg" alt="" width="48" height="48" align="center"> stak</h1>
 
 A terminal UI for stacked pull requests that only ever merges upward.
 
@@ -12,6 +12,8 @@ and teammates can push to the same branches.
 main ──● schema ──● api ──● validation ──● ui ──● analytics ──● flags
          #412       #413     #414          #415    #417          #418
 ```
+
+![A stack of five branches in stak. One has a new commit, the three above it are marked out of sync, and the sync plan is on the right.](assets/screenshots/out-of-sync.png)
 
 ## What it does
 
@@ -33,6 +35,37 @@ main ──● schema ──● api ──● validation ──● ui ──● 
 - **Set up.** Finds chains in your existing branches and adopts them as
   stacks, or rebuilds a stack from open PRs on GitHub. Outside a repository it
   lists recent repositories, and can `git init`, clone or open a path.
+
+## Screenshots
+
+**A stack in sync.** stak's own ten pull requests, each with its PR number and
+status.
+
+![stak showing its own stack of ten branches, all in sync](assets/screenshots/stack-view.png)
+
+**A stack behind `main`.** Six feature branches in pesa-view, with the merges
+that will bring them up to date.
+
+![stak showing six pesa-view branches waiting to sync after main got two new commits](assets/screenshots/behind-main.png)
+
+**A conflict during a sync.** stak stops at the merge that failed and shows
+which lines clash.
+
+![A sync paused on a merge conflict, with the conflicted file and a preview](assets/screenshots/merge-conflict.png)
+
+<details>
+<summary>More screenshots: reordering branches and detecting stacks</summary>
+
+**Reordering.** Move a branch and see the merges it needs before you apply it.
+
+![The reorder screen with a branch moved up and the resulting merges listed](assets/screenshots/reorder.png)
+
+**Detecting stacks.** The first time you open a repository, stak looks for
+chains in its branches.
+
+![stak offering to adopt a chain of ten branches as a stack](assets/screenshots/detect-stacks.png)
+
+</details>
 
 ## Requirements
 
